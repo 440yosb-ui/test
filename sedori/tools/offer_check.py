@@ -37,8 +37,12 @@ def is_official(name, business, brand):
     if OFFICIAL.search(text):
         return True
     b = norm(brand)
+    n = norm(name)
     # ブランド名が短すぎると別のお店に当たるので、3文字以上のときだけ名前との一致を見る
-    return len(b) >= 3 and (b in norm(name) or b in norm(business))
+    if len(b) >= 3 and (b in n or b in norm(business)):
+        return True
+    # お店の名前がブランド名の一部になっている場合（例: ブランド「屋久島ウコンの「安心農園やまの」」とお店「安心農園やまの」。2026-11-30 に見逃した例）
+    return len(n) >= 3 and n in b
 
 
 def wait_tokens(need, wait_min):
