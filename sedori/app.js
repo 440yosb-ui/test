@@ -46,6 +46,8 @@
     { key: 'model', label: '型式', pats: [/^model$/i, /^モデル$/, /型番/] },
     { key: 'part', label: '型式の代わり（部品番号）', pats: [/partnumber/i, /部品番号/] },
     { key: 'category', label: 'カテゴリー', pats: [/^(categories|カテゴリ): ?(root|ルート)/i] },
+    // カテゴリーの全体（例: 食品・飲料・お酒 > お酒 > ビール・発泡酒）。許可の要る商品の見分けに使う。keepa_fetch.py が書き出す列（Keepa の書き出しでは「Categories: Tree」）
+    { key: 'catPath', label: 'カテゴリー（下の階層まで）', pats: [/^(categories|カテゴリ): ?(tree|ツリー)/i] },
     { key: 'brand', label: 'ブランド', pats: [/^brand$/i, /^ブランド$/, /manufacturer/i, /メーカー/] },
     // バリエーション（色違い・サイズ違い）用。日本語の列名は推測で、実際の Keepa ファイルでは未確認（違っていたら直す）
     { key: 'parent', label: '親ASIN（シリーズ共通の番号）', pats: [/^parent ?asin$/i, /親 ?ASIN/i, /^バリエーション.*(親|ASIN)/] },
@@ -62,6 +64,8 @@
     smallFee: 100,
     // 化粧品など女性向けの商品を除く（利用者の判断。相場感がないため。せどり事業 ロードマップ 2026-11-26）
     noWomen: true,
+    // 売るのに許可・免許が要る商品を除く（利用者の依頼 2026-11-29。コンタクトレンズ・医薬品・お酒など。法律上の一般的な決まりによる）
+    noLicense: true,
     noRisingSellers: true, showUnknownSold: false,
     // 自己配送（自分で発送）した場合の計算。送料の初期値はリベ大「自己配送 始め方 マニュアル」（じゅんK）の「ネコポスだと送料200円/個弱」より
     selfShipOn: false, selfShip: 200,
@@ -473,7 +477,7 @@
         title: cell(r, 'title'), asin: cell(r, 'asin'), brand: cell(r, 'brand'),
         parent: cell(r, 'parent'), reviews: num(cell(r, 'reviews')),
         variant: [cell(r, 'color'), cell(r, 'size')].filter(Boolean).join(' ／ '),
-        model: model, jan: jan, category: cell(r, 'category'),
+        model: model, jan: jan, category: cell(r, 'category'), catPath: cell(r, 'catPath'),
         current: current, avg: avg, avg90: avgNew90, amazonShare: amazonShare,
         amazonNow: amazonNow,
         // Amazon本体がいま販売中、または過去90日の3割以上でAmazon本体が売っていた商品
@@ -670,6 +674,15 @@
   function isWomenItem(it) {
     return WOMEN_CATEGORY.test(it.category || '') || WOMEN_WORDS.test(it.title || '');
   }
+  // 売るのに許可・免許が要る商品の見分け（利用者の依頼 2026-11-29。商品名とカテゴリーの言葉で判断。完全ではないので、迷う商品は自分で確かめる）
+  // 一般的な決まり: コンタクトレンズなどの高度管理医療機器は販売業の許可、管理医療機器は販売業の届出、医薬品（第1〜3類・要指導）は店舗販売業の許可、
+  // お酒は酒類販売業免許（通信販売酒類小売業免許など）、たばこは小売販売業の許可が要る。医薬部外品とノンアルコール飲料は対象外。
+  var LICENSE_WORDS = /コンタクトレンズ|コンタクト\s*レンズ|カラコン|カラーコンタクト|1day|ワンデー.*(BC|PWR|度数)|2week|2ウィーク|高度管理医療機器|管理医療機器|補聴器|低周波治療器|電位治療器|家庭用電気治療器|第[1123１２３一二三]類医薬品|指定第2類医薬品|要指導医薬品|動物用医薬品|> お酒|ビール|発泡酒|新ジャンル|第3のビール|ワイン(?!レッド|カラー|色|ボトル型)|シャンパン|日本酒|清酒|吟醸|焼酎|泡盛|ウイスキー|ウィスキー|ブランデー|ウォッカ|テキーラ|リキュール|梅酒|果実酒|紹興酒|マッコリ|チューハイ|酎ハイ|ハイボール|サワー.*缶|紙巻たばこ|葉巻/i;
+  var LICENSE_OK_WORDS = /ノンアルコール|ノンアル|アルコール\s*0|アルコールフリー|アルコール\s*ゼロ|0\.00%|医薬部外品|ワインオープナー|ワイングラス|ワインセラー|ビールサーバー|ビールグラス|ビールジョッキ|ビアグラス|コンタクトケース|コンタクト用|洗浄液|保存液|装着液/;
+  function isLicenseItem(it) {
+    var text = (it.title || '') + ' ' + (it.category || '') + ' ' + (it.catPath || '');
+    return LICENSE_WORDS.test(text) && !LICENSE_OK_WORDS.test(it.title || '');
+  }
   function applyFilters(items, modeOverride) {
     var mode = modeOverride || currentMode();
     var p = modeParams(mode);
@@ -684,6 +697,7 @@
       if (cf === 'goodBrand' && !isGoodBrand(stats[brandKey(it.brand)])) return false;
       if (kw && (it.title + ' ' + it.brand + ' ' + it.model).toLowerCase().indexOf(kw) === -1) return false;
       if (settings.noWomen && isWomenItem(it)) return false;
+      if (settings.noLicense && isLicenseItem(it)) return false;
       if (!EVAL[mode.key](it, p)) return false;
       // トレンドは「出品者が急に減る」のが特徴なので、増加中の除外だけを行い、どの手法でも同じ扱いにする
       if (settings.noRisingSellers && sellerTrend(it) === 'up') return false;
@@ -1285,7 +1299,7 @@
       input.value = settings[k];
       input.addEventListener('input', function () { settings[k] = input.value; saveSettings(); render(); });
     });
-    ['noAmazon', 'noRisingSellers', 'showUnknownSold', 'selfShipOn', 'noWomen'].forEach(function (k) {
+    ['noAmazon', 'noRisingSellers', 'showUnknownSold', 'selfShipOn', 'noWomen', 'noLicense'].forEach(function (k) {
       var box = $('f-' + k);
       box.checked = !!settings[k];
       box.addEventListener('change', function () { settings[k] = box.checked; saveSettings(); render(); });
