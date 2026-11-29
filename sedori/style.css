@@ -135,8 +135,11 @@ input[type=date] { font: inherit; font-size: 16px; padding: 7px 9px; border: 1px
   #bulk-btn { width: 100%; }
   .check { padding: 6px 0; }
   .check input { width: 20px; height: 20px; vertical-align: middle; }
-  .table-wrap { overflow: visible; }
+  /* 表の外枠は横にはみ出したら枠の中だけで横に動かす（ページ全体が横に動かないように） */
+  .table-wrap { overflow-x: auto; max-width: 100%; }
   table { min-width: 0; font-size: 15px; }
+  /* 空白のない長い英数字（商品名・ASIN など）も途中で折り返す */
+  td, td a, .sub { overflow-wrap: anywhere; word-break: break-word; }
   #result thead { display: none; }
   #rows tr {
     display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 10px;
@@ -150,6 +153,8 @@ input[type=date] { font: inherit; font-size: 16px; padding: 7px 9px; border: 1px
   .st { padding: 10px 12px; font-size: 14px; min-height: 44px; margin: 3px 6px 3px 0; }
   table.plain { font-size: 13px; }
   table.plain th, table.plain td { padding: 6px 4px; }
+  table.plain th { white-space: normal; }
+  table.plain td.title { max-width: none; }
   .backup .sub-btn { width: 100%; text-align: center; }
   .nav a { max-width: none; padding: 12px; }
   .tiles, .facts { grid-template-columns: 1fr 1fr; }
