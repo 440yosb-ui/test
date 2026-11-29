@@ -44,7 +44,7 @@ FINDER_COST = 11
 AMAZON, NEW, SALES, COUNT_NEW = 0, 1, 3, 11
 
 HEADERS = [
-    'Title', 'ASIN', 'Brand', 'Categories: Root', 'Parent ASIN', 'Color', 'Size',
+    'Title', 'ASIN', 'Brand', 'Categories: Root', 'Categories: Tree', 'Parent ASIN', 'Color', 'Size',
     'New: Current', 'New: 90 days avg.', 'New: 30 days avg.', 'New: Lowest',
     'Amazon: Current', 'Amazon: 90 days avg.', 'Amazon: 90 days OOS',
     'Sales Rank: Current', 'Sales Rank: 90 days avg.', 'Sales Rank: Drops last 90 days',
@@ -96,7 +96,7 @@ def row(p):
     sold = p.get('monthlySold')
     return [
         p.get('title') or '', p.get('asin') or '', p.get('brand') or p.get('manufacturer') or '',
-        tree[0]['name'] if tree else '', p.get('parentAsin') or '', p.get('color') or '', p.get('size') or '',
+        tree[0]['name'] if tree else '', ' > '.join(c['name'] for c in tree), p.get('parentAsin') or '', p.get('color') or '', p.get('size') or '',
         val(cur, NEW), val(avg90, NEW), val(avg30, NEW), low_new,
         val(cur, AMAZON), val(avg90, AMAZON), val(oos, AMAZON),
         val(cur, SALES), val(avg90, SALES), s.get('salesRankDrops90') if isinstance(s.get('salesRankDrops90'), int) and s.get('salesRankDrops90') >= 0 else '',
