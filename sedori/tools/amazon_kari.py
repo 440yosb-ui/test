@@ -12,7 +12,7 @@
 - 探す条件: Amazon 本体が売っている（Amazon の90日平均の価格が3,000円以上）・先月の購入50以上
   （週1回の書き出しと同じ条件）。販売数の多い順。
 - 売値は新品の90日平均（ふだん売れている相場。リベ大 合宿2コマ目「今の値段でなく売れている相場で見る」）。
-- 仕入れ上限＝売値−手数料（販売手数料・FBA・小口の基本成約料100円）−その他経費50円−欲しい利益200円
+- 仕入れ上限＝売値−手数料（販売手数料・FBA。2026-12-02 に大口出品へ切り替えたので基本成約料100円は無し）−その他経費50円−欲しい利益200円
   （リサーチツールの初期値と同じ計算。sedori/app.js の setSell）。これを Keepa の目標価格にする。
 - 候補にするのは、Amazon がこの90日のうちに仕入れ上限以下まで値下がりしたことがある商品
   （実際に安売りされて、刈り取りできる場面があった商品）。
@@ -32,7 +32,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from keepa_fetch import call, DOMAIN_JP, AMAZON, NEW, COUNT_NEW  # noqa: E402
 
-SMALL_FEE, OTHER, PROFIT = 100, 50, 200  # app.js の初期値（smallFee・otherCost・minProfit）
+SMALL_FEE, OTHER, PROFIT = 0, 50, 200  # app.js の初期値（smallFee・otherCost・minProfit）
 DEF_PCT, DEF_FBA = 10, 500  # 手数料が分からないときの初期値（app.js の defPct・defFba）
 # 売るのに許可・免許が要る商品（app.js の LICENSE_WORDS の主なもの）。医薬部外品は外さない
 LICENSE = re.compile(r'第[123１２３一二三]類医薬品|指定第2類医薬品|要指導医薬品|動物用医薬品|管理医療機器|コンタクトレンズ|'
