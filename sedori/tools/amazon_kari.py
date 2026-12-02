@@ -16,8 +16,14 @@
   （リサーチツールの初期値と同じ計算。sedori/app.js の setSell）。これを Keepa の目標価格にする。
 - 候補にするのは、Amazon がこの90日のうちに仕入れ上限以下まで値下がりしたことがある商品
   （実際に安売りされて、刈り取りできる場面があった商品）。
+- 外すもの: 今の出品者が1人（Amazon 本体だけ。リベ大「Amazon売上ランキングを活用しよう❷」の
+  「1社しか出品していないものは削除」と、せどり相談室の「Amazon本体出品は相手にしない」）、
+  売るのに許可・免許が要る商品（医薬品・お酒など。利用者の決定 2026-11-29。医薬部外品は外さない）。
+- メーカー（manufacturer）でも数える。ブランド名は Keepa の表記がばらばらなことがあるため
+  （例: 「ザバス」と「SAVAS(ザバス) MILK PROTEIN」）。
 - トークン: 検索1回で約11、商品1件で1。足りないときは1分に1の回復を --wait 分まで待つ。
 """
+import re
 import json
 import os
 import sys
@@ -28,6 +34,9 @@ from keepa_fetch import call, DOMAIN_JP, AMAZON, NEW, COUNT_NEW  # noqa: E402
 
 SMALL_FEE, OTHER, PROFIT = 100, 50, 200  # app.js の初期値（smallFee・otherCost・minProfit）
 DEF_PCT, DEF_FBA = 10, 500  # 手数料が分からないときの初期値（app.js の defPct・defFba）
+# 売るのに許可・免許が要る商品（app.js の LICENSE_WORDS の主なもの）。医薬部外品は外さない
+LICENSE = re.compile(r'第[123１２３一二三]類医薬品|指定第2類医薬品|要指導医薬品|動物用医薬品|管理医療機器|コンタクトレンズ|'
+                     r'ビール|発泡酒|ワイン|日本酒|焼酎|ウイスキー|ウィスキー|リキュール|チューハイ|たばこ')
 
 
 def v(arr, i):
@@ -77,22 +86,31 @@ def main():
         amz_min = mins[AMAZON][1] if len(mins) > AMAZON and mins[AMAZON] and mins[AMAZON][1] >= 0 else None
         if sell is None or amz_avg is None:
             continue
+        title = p.get('title') or ''
+        if LICENSE.search(title) and '医薬部外品' not in title:
+            continue
+        sellers = v(cur, COUNT_NEW)
+        if sellers is not None and sellers <= 1:
+            continue
         fees = p.get('fbaFees') or {}
         pct = p.get('referralFeePercentage') or p.get('referralFeePercent') or DEF_PCT
         fba = fees.get('pickAndPackFee') or DEF_FBA
         limit = round(sell - (sell * pct / 100 + fba + SMALL_FEE) - OTHER - PROFIT)
         oos = s.get('outOfStockPercentage90') or []
         rows.append({
-            'asin': p.get('asin'), 'title': p.get('title') or '', 'brand': p.get('brand') or p.get('manufacturer') or '',
+            'asin': p.get('asin'), 'title': title, 'brand': p.get('brand') or p.get('manufacturer') or '',
+            'maker': p.get('manufacturer') or p.get('brand') or '',
             'category': ((p.get('categoryTree') or [{}])[0]).get('name', ''),
             'sell': sell, 'limit': limit, 'amazonNow': amz_now, 'amazonAvg90': amz_avg, 'amazonMin90': amz_min,
-            'amazonOos90': v(oos, AMAZON), 'sold': p.get('monthlySold'), 'sellers': v(cur, COUNT_NEW),
+            'amazonOos90': v(oos, AMAZON), 'sold': p.get('monthlySold'), 'sellers': sellers,
             'candidate': amz_min is not None and limit > 0 and amz_min <= limit,
         })
     brands = {}
     for r in rows:
         if r['candidate']:
-            b = brands.setdefault(r['brand'], {'brand': r['brand'], 'count': 0, 'sold': 0, 'asins': []})
+            b = brands.setdefault(r['maker'], {'maker': r['maker'], 'brands': [], 'count': 0, 'sold': 0, 'asins': []})
+            if r['brand'] not in b['brands']:
+                b['brands'].append(r['brand'])
             b['count'] += 1
             b['sold'] += r['sold'] or 0
             b['asins'].append(r['asin'])
