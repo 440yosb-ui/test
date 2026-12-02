@@ -380,7 +380,21 @@
   }
   // どの手法でも共通で出す注意書き
   // 出品規制がかかりやすいメーカー（ドライブ「出品規制解除の方法を1から完全解説」で例に挙がったもの）
-  var RESTRICTED_BRAND = /パナソニック|panasonic|ソニー|sony|マイクロソフト|microsoft|キヤノン|キャノン|canon|バンダイ|bandai|タカラトミー|takara\s*tomy|ノースフェイス|ノース・フェイス|north\s*face/i;
+  var RESTRICTED_BRAND = /パナソニック|panasonic|ソニー|sony|マイクロソフト|microsoft|キヤノン|キャノン|canon|バンダイ|bandai|タカラトミー|takara\s*tomy|ノースフェイス|ノース・フェイス|north\s*face|lego|レゴ|バッファロー|buffalo/i;
+  // リベ大ノウハウ図書館（じゅんK）「初心者必見！Amazon販売の出品解除リストを教えます！」（25年1月時点）:
+  // 解除しておいた方がよいメーカーと、解除用にコスパのよい商品（請求書・領収書で合計10点以上が目安）
+  var UNLOCK_PICKS = [
+    { re: /lego|レゴ/i, item: '基礎板' },
+    { re: /ソニー|sony/i, item: 'ネジ（「SONY ネジ」で検索）' },
+    { re: /パナソニック|panasonic/i, item: 'ネジ（「Panasonic ネジ」で検索）' },
+    { re: /バッファロー|buffalo/i, item: 'マウスパッド' },
+    { re: /キヤノン|キャノン|canon/i, item: 'キャップ' },
+    { re: /タカラトミー|takara\s*tomy/i, item: 'プラレールの連結部品' }
+  ];
+  function unlockPick(brand) {
+    for (var i = 0; i < UNLOCK_PICKS.length; i++) if (UNLOCK_PICKS[i].re.test(brand || '')) return UNLOCK_PICKS[i].item;
+    return null;
+  }
 
   function addCommonLines(it) {
     var vl = variationLine(it);
@@ -416,7 +430,9 @@
     }
     // ドライブ「初心者でも分かるAmazon出品規制解除の方法を1から完全解説」（せどり公式チャンネル）: 規制がかかりやすいメーカーの例
     if (!checks[it.asin] && RESTRICTED_BRAND.test(it.brand || '')) {
-      it.lines.push({ text: '出品規制がかかりやすいメーカーです。仕入れる前にセラーアプリで出品できるか確かめてください（書類が要る場合、楽天などの領収書で解除できることもあります）', warn: true });
+      var pick = unlockPick(it.brand);
+      it.lines.push({ text: '出品規制がかかりやすいメーカーです。仕入れる前にセラーアプリで出品できるか確かめてください（書類が要る場合、楽天などの領収書で解除できることもあります）' +
+        (pick ? '。解除用のコスパのよい商品の例: ' + pick + '（リベ大 じゅんK「出品解除リスト」）' : ''), warn: true });
     }
     // 同上 番外編「出品者なしもしっかり見よう」: 出品者がいない商品は、全期間の価格を見ると高く売れていたことがある
     if (it.sellers === 0) it.lines.push({ text: 'いま出品者がいません。Keepaで全期間の価格を見て、過去にいくらで売れていたかを確かめてください（チャンスのことがあります）', hl: true });
@@ -1016,6 +1032,7 @@
       var td = el('td', 'title', g.name);
       if (g.docs) td.appendChild(el('div', 'sub warn', '書類が必要と記録済み'));
       if (RESTRICTED_BRAND.test(g.name)) td.appendChild(el('div', 'sub', '規制が多いメーカーの例に入っています'));
+      if (unlockPick(g.name)) td.appendChild(el('div', 'sub', 'リベ大（じゅんK）の「解除しておいた方がよい」リストにあり。解除用の例: ' + unlockPick(g.name)));
       tr.appendChild(td);
       tr.appendChild(el('td', 'num', String(g.series)));
       tr.appendChild(el('td', 'num', g.sold.toLocaleString('ja-JP')));
