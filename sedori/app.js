@@ -60,8 +60,8 @@
     minSold: 100, maxSellers: 15, minPrice: 1000, maxPrice: '', minProfit: 200, otherCost: 50,
     defPct: 10, defFba: 500, keyword: '', noAmazon: true, checkFilter: 'all',
     unlockQty: 10, unlockBudget: '',
-    // 小口出品の基本成約料（1点売れるごとに約100円。ドライブ「Amazon物販の始め方」）。大口出品（月額制）に切り替えたら0にする。利用者の指示（2026-11-26）で当面は入れる
-    smallFee: 100,
+    // 小口出品の基本成約料（1点売れるごとに約100円。ドライブ「Amazon物販の始め方」）。大口出品（月額制）に切り替えたら0にする。2026-12-02 に大口出品へ切り替え（Amazon からの「大口出品への登録について」のメール）たので0
+    smallFee: 0,
     // 化粧品など女性向けの商品を除く（利用者の判断。相場感がないため。せどり事業 ロードマップ 2026-11-26）
     noWomen: true,
     // 売るのに許可・免許が要る商品を除く（利用者の依頼 2026-11-29。コンタクトレンズ・医薬品・お酒など。法律上の一般的な決まりによる）
@@ -222,6 +222,9 @@
     try { s = JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { s = {}; }
     var out = {};
     Object.keys(DEFAULTS).forEach(function (k) { out[k] = (k in s) ? s[k] : DEFAULTS[k]; });
+    // 2026-12-02 に大口出品へ切り替えた。小口のときに保存した基本成約料100円は1回だけ0に直す
+    if (!s.proMigrated && Number(s.smallFee) === 100) out.smallFee = 0;
+    out.proMigrated = true;
     return out;
   }
   function saveSettings() {
