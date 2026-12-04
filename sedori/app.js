@@ -1042,6 +1042,8 @@
       var p = g.pick, tdPick = el('td', 'title');
       tdPick.appendChild(link(p.it.title || p.it.asin, 'https://keepa.com/#!product/5-' + encodeURIComponent(p.it.asin)));
       tdPick.appendChild(el('div', 'sub', '1個 ' + yen(p.it.limit) + ' 以下で仕入れ（' + r.qty + '個で ' + yen(p.cost) + ' まで）／ 約' + (Math.round(p.months * 10) / 10) + 'か月で売り切れる見込み'));
+      // 解除用に仕入れた商品も解除後に売れば、販売価格−手数料が戻る（リベ大 ノウハウ図書館 ベイシーさん「Amazonせどりは規制解除で差がつく」）
+      if (p.it.price != null && p.it.fees != null) tdPick.appendChild(el('div', 'sub', '解除後に売れば1個あたり約 ' + yen(p.it.price - p.it.fees) + ' が戻る（' + r.qty + '個で約 ' + yen((p.it.price - p.it.fees) * r.qty) + '）'));
       tdPick.appendChild(link('楽天で探す', 'https://search.rakuten.co.jp/search/mall/' + encodeURIComponent(shopQuery(p.it)) + '/?s=2', 'mini'));
       tr.appendChild(tdPick);
       ['ブランド', '条件に合った商品', '月の販売数（合計）', '解除用に仕入れる商品'].forEach(function (label, i) { tr.children[i].dataset.label = label; });
