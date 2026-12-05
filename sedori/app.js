@@ -650,6 +650,9 @@
       if (sellerTrend(it) === 'up') return false;
       var per = (it.sold != null && it.sellers != null) ? it.sold / (it.sellers + 1) : null;
       it.lines.push({ text: '値段が安定（上下 ' + (swing == null ? '不明' : Math.round(swing) + '%') + '）' + (per != null ? ' ／ 自分が加わると1人あたり月 約' + Math.max(1, Math.floor(per)) + '個 → 毎月の補充の目安' : ''), hl: true });
+      // 「価格ほぼ一定」の「ほぼ」が大切で、完全に一定の価格は真贋調査の恐れがある（リベ大 ノウハウ図書館 かぶちゃんさん
+      // 「出品規制に挫けずAmazonせどり半年で純利益10万円に達するまでの話」）。上下0%（四捨五入）のときに注意を出す。
+      if (swing != null && Math.round(swing) === 0) it.lines.push({ text: '値段がまったく動いていません。完全に一定の価格は真贋調査（本物かの調査）につながることがあるので、出品者の顔ぶれ（メーカー公式だけでないか）を確かめてください', warn: true });
       it.score = per != null ? per : (it.sold || 0) / 10;
       return true;
     },
