@@ -3,7 +3,8 @@
 
 使い方（リポジトリの一番上で）:
     python3 sedori/tools/offer_check.py <候補のJSON> [--wait 分]
-候補のJSON は [{"asin":..., "brand": ブランド名（分かれば）}, ...]。結果を JSON で出す。
+候補のJSON は [{"asin":..., "brand": ブランド名（分かれば）, "price": 計算に使った販売価格, "limit": 仕入れ上限,
+"yahoo": Yahoo! の最安値（分かれば）}, ...]。price・limit・yahoo は無くてもよい。結果を JSON で出す。
 
 決まり（利用者と決めたこと 2026-11-29、案1）:
 - 利用者の見分け方「オファー（出品者）の名前が『公式』『正規品』やメーカー名そのものしかない商品は注意
@@ -11,6 +12,10 @@
 - 新品の出品者だけを見る。Amazon 本体は「公式」に数えない（Amazon 本体がいれば「公式だけ」ではない）。
 - トークン: 商品1件で約5（offers=20、出品中だけ）、出品者の名前1人で1。上位の候補だけ調べる。
   足りないときは1分に1の回復を --wait 分まで待ち、それでも足りなければ「トークン不足で未確認」とする。
+- いまのカートの値段（2026-12-08 利用者の決定「案A」）: 出品者を確かめるときに取る商品データに、カートの値段が
+  もともと入っているので、追加のトークンなしで一緒に確かめる。計算に使った販売価格（price）よりカートが安ければ、
+  仕入れ上限をカートの値段で計算し直した目安（limitByCart）を出し、Yahoo! の最安値がそれより高ければ「利益が出ない」とする。
+  きっかけ: 2026-12-08 のエレコムのルーター（朝はメーカー直営が在庫切れで ¥17,430、昼には直営が ¥9,980 でカートを取っていた）。
 - API キーは環境変数 KEEPA_API_KEY から読む（keepa_fetch.py と同じ）。
 """
 import json
@@ -87,7 +92,28 @@ def check(item, cache, wait_min):
         verdict = '公式・正規品以外の出品者もいる（%d人中、公式・正規品%d人）' % (total, n_off)
     else:
         verdict = '公式・正規品の出品者はいない（%d人）' % total
-    return dict(item, result=verdict, amazon=amazon, sellers=sellers)
+    return dict(item, result=verdict, amazon=amazon, sellers=sellers, cart=cart_check(item, p))
+
+
+def cart_check(item, p):
+    """いまのカートの値段と、計算に使った販売価格を比べる（追加のトークンは使わない）。"""
+    s = p.get('stats') or {}
+    bb = s.get('buyBoxPrice')
+    if bb is None or bb <= 0:
+        return {'note': 'いまカートを取っている出品者がいない（カートの値段が分からない）'}
+    out = {'price': bb, 'fba': bool(s.get('buyBoxIsFBA')), 'amazon': bool(s.get('buyBoxIsAmazon'))}
+    price, limit, yahoo = item.get('price'), item.get('limit'), item.get('yahoo')
+    if price and limit is not None and bb < price:
+        pct = (p.get('referralFeePercentage') or p.get('referralFeePercent') or 10) / 100.0
+        # 販売価格が下がった分だけ、販売手数料（割合）を除いた額が仕入れ上限から減る（FBA手数料は変わらないとみなす目安）
+        out['limitByCart'] = int(round(limit - (price - bb) * (1 - pct)))
+        msg = 'いまのカートは ¥{:,}（計算に使った ¥{:,} より安い）。カートの値段なら仕入れ上限は約 ¥{:,}'.format(bb, price, out['limitByCart'])
+        if yahoo and yahoo > out['limitByCart']:
+            msg += '。Yahoo! の ¥{:,} では利益が出ない'.format(yahoo)
+        out['note'] = msg
+    else:
+        out['note'] = 'いまのカートは ¥{:,}（計算に使った値段と同じか高い）'.format(bb)
+    return out
 
 
 def main():
