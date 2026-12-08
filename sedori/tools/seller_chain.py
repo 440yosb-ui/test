@@ -137,21 +137,36 @@ def main():
         for sid, s in cands[:max_sellers]:
             if s['done']:
                 continue
-            wait(15)
-            info = (call('seller', {'domain': DOMAIN_JP, 'seller': sid, 'storefront': 1}).get('sellers') or {}).get(sid) or {}
-            asins = (info.get('asinList') or [])[:max_asins]
-            print(sid, s['name'], '扱い商品', len(asins), flush=True)
-            products = []
-            for i in range(0, len(asins), 10):
-                chunk = asins[i:i + 10]
+            # 扱い商品の一覧は最初の1回だけ取り、途中まで取った商品は .part.jsonl に残す（1人150件は110分に収まらないため、続きから再開する）
+            if 'asinList' not in s:
+                wait(15)
+                info = (call('seller', {'domain': DOMAIN_JP, 'seller': sid, 'storefront': 1}).get('sellers') or {}).get(sid) or {}
+                s['asinList'] = (info.get('asinList') or [])[:max_asins]
+                save()
+            asins = s['asinList']
+            part = os.path.join(out_dir, 'seller_%s.part.jsonl' % sid)
+            got = [json.loads(l) for l in open(part, encoding='utf-8')] if os.path.exists(part) else []
+            have = {g.get('asin') for g in got}
+            rest = [a for a in asins if a not in have]
+            print(sid, s['name'], '扱い商品', len(asins), '残り', len(rest), flush=True)
+            for i in range(0, len(rest), 10):
+                chunk = rest[i:i + 10]
                 wait(len(chunk) + 2)
-                products.extend(call('product', {'domain': DOMAIN_JP, 'asin': ','.join(chunk), 'stats': 90,
-                                                 'history': 0}).get('products') or [])
+                found = {q.get('asin'): q for q in call('product', {'domain': DOMAIN_JP, 'asin': ','.join(chunk), 'stats': 90,
+                                                                   'history': 0}).get('products') or []}
+                with open(part, 'a', encoding='utf-8') as f:
+                    for a in chunk:
+                        q = found.get(a) or {'asin': a, '_missing': True}
+                        got.append(q)
+                        f.write(json.dumps(q, ensure_ascii=False) + '\n')
+                print('  %d/%d' % (len(got), len(asins)), flush=True)
+            products = [g for g in got if not g.get('_missing')]
             with open(os.path.join(out_dir, 'seller_%s.csv' % sid), 'w', newline='', encoding='utf-8') as f:
                 w = csv.writer(f)
                 w.writerow(HEADERS)
                 for p in products:
                     w.writerow(row(p))
+            os.remove(part)
             s['done'] = True
             s['asins'] = len(products)
             save()
