@@ -9,8 +9,12 @@
 
 使い方（リポジトリの一番上で）:
     python3 -u sedori/tools/seller_chain.py <利益商品のJSON> <出力フォルダ> [--max-sellers 3] [--max-asins 150]
-        [--skip-sellers ID,ID,...] [--max-minutes 110]
-利益商品のJSON は [{"asin":..., "brand": ブランド名（分かれば）}, ...]。
+        [--skip-sellers ID,ID,...] [--max-minutes 110] [--max-gen 3]
+利益商品のJSON は [{"asin":..., "brand": ブランド名（分かれば）, "gen": 世代}, ...]。
+gen は連鎖の世代（利用者の依頼 2026-12-10「見つけた利益商品から、また別のせどらーを探して、どんどん連鎖的に」）:
+朝のリサーチで見つけた利益商品は 0。gen=g の商品から見つけた出品者は g+1 世代、その出品者の扱い商品から
+見つけた利益商品は、その出品者と同じ g+1 を付けて、同じ出力フォルダでもう一度このコマンドに渡す。
+gen が --max-gen 以上の商品はそれ以上広げない（際限なく広がってトークンを使い切らないため。3 は実務担当が決めた目安）。
 出力フォルダに seller_<出品者ID>.csv（keepa_fetch.py と同じ列。research.js にそのまま通せる）と
 chain.json（見つけた出品者と、せどらーかどうかの見立て・理由）を書く。
 
@@ -96,6 +100,7 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
     max_sellers = int(arg(args, '--max-sellers', 3))
     max_asins = int(arg(args, '--max-asins', 150))
+    max_gen = int(arg(args, '--max-gen', 3))
     skip = set(filter(None, arg(args, '--skip-sellers', '').split(',')))
     end = min(deadline_jst(), datetime.datetime.now(JST) + datetime.timedelta(minutes=int(arg(args, '--max-minutes', 110))))
     wait = make_wait(end)
@@ -110,7 +115,11 @@ def main():
         # 1. 利益商品ごとに出品者を集めて、せどらーかどうかを見る
         for it in items:
             asin = it['asin']
+            gen = int(it.get('gen') or 0)
             if asin in state['sources']:
+                continue
+            if gen >= max_gen:
+                print(asin, '世代', gen, 'は上限なので広げない', flush=True)
                 continue
             wait(12)
             p = (call('product', {'domain': DOMAIN_JP, 'asin': asin, 'offers': 100, 'only-live-offers': 1,
@@ -126,15 +135,23 @@ def main():
                     s = info.get(sid) or {}
                     ok, why, n = judge(s, brand)
                     state['sellers'][sid] = {'name': s.get('sellerName') or '', 'sedora': ok, 'why': why,
-                                             'count': n, 'from': asin, 'done': False}
-            state['sources'][asin] = {'sellers': ids, 'amazon': any(o.get('isAmazon') for o in offers)}
+                                             'count': n, 'from': asin, 'gen': gen + 1, 'done': False}
+            state['sources'][asin] = {'sellers': ids, 'gen': gen, 'amazon': any(o.get('isAmazon') for o in offers)}
             save()
             print(asin, '出品者', len(ids), '人', flush=True)
 
         # 2. せどらーらしい人を、出品数が100件に近い順に調べる
-        cands = [(sid, s) for sid, s in state['sellers'].items() if s['sedora'] and sid not in skip]
-        cands.sort(key=lambda x: (x[1]['done'], abs(math.log((x[1]['count'] or TARGET_STORE) / TARGET_STORE))))
-        for sid, s in cands[:max_sellers]:
+        # 利益商品ごとに上位 --max-sellers 人を選び、世代の若い順・100件に近い順に調べる
+        def dist(sid):
+            return abs(math.log((state['sellers'][sid]['count'] or TARGET_STORE) / TARGET_STORE))
+        picked = []
+        for src in state['sources'].values():
+            ss = [sid for sid in src['sellers'] if sid in state['sellers'] and state['sellers'][sid]['sedora'] and sid not in skip]
+            for sid in sorted(ss, key=dist)[:max_sellers]:
+                if sid not in picked:
+                    picked.append(sid)
+        cands = sorted(((sid, state['sellers'][sid]) for sid in picked), key=lambda x: (x[1]['done'], x[1].get('gen', 1), dist(x[0])))
+        for sid, s in cands:
             if s['done']:
                 continue
             # 扱い商品の一覧は最初の1回だけ取り、途中まで取った商品は .part.jsonl に残す（1人150件は110分に収まらないため、続きから再開する）
@@ -170,7 +187,7 @@ def main():
             s['done'] = True
             s['asins'] = len(products)
             save()
-            print('  保存', len(products), '件', flush=True)
+            print('  保存', len(products), '件（世代', s.get('gen', 1), '）', flush=True)
         print(json.dumps({'finished': True}, ensure_ascii=False))
     except Stop as e:
         save()
