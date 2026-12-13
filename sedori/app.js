@@ -57,7 +57,10 @@
   ];
 
   var DEFAULTS = {
-    minSold: 100, maxSellers: 15, minPrice: 1000, maxPrice: '', minProfit: 200, otherCost: 50,
+    minSold: 100, maxSellers: 15, minPrice: 1000, maxPrice: '',
+    // 欲しい利益（2026-12-13 利用者の決定）: 販売価格の10%。リベ大 合宿（2025-08-02）2コマ目「電脳せどりは利益率10%程度」。本当の目標は15%だが、いまは販売実績を優先して10%。
+    // minProfit は1個あたりの最低額（円）。利益率の額と大きいほうを使う。0 なら利益率だけで決まる。
+    profitPct: 10, minProfit: 0, otherCost: 50,
     defPct: 10, defFba: 500, keyword: '', noAmazon: true, checkFilter: 'all',
     unlockQty: 10, unlockBudget: '',
     // 小口出品の基本成約料（1点売れるごとに約100円。ドライブ「Amazon物販の始め方」）。大口出品（月額制）に切り替えたら0にする。2026-12-02 に大口出品へ切り替え（Amazon からの「大口出品への登録について」のメール）たので0
@@ -225,6 +228,9 @@
     // 2026-12-02 に大口出品へ切り替えた。小口のときに保存した基本成約料100円は1回だけ0に直す
     if (!s.proMigrated && Number(s.smallFee) === 100) out.smallFee = 0;
     out.proMigrated = true;
+    // 2026-12-13 に欲しい利益を「200円」から「販売価格の10%」に変えた。前の初期値200円が保存されていたら1回だけ0に直す
+    if (!s.pctMigrated && Number(s.minProfit) === 200) out.minProfit = 0;
+    out.pctMigrated = true;
     return out;
   }
   function saveSettings() {
@@ -424,12 +430,13 @@
         ? { text: '過去最低 ' + yen(it.low) + ' まで下がっても、仕入れ ' + yen(it.limitAtLow) + ' 以下なら赤字になりません' }
         : { text: '過去最低 ' + yen(it.low) + ' まで下がると、どの値段で仕入れても赤字です', warn: true });
     }
-    // リベ大 オンラインスクール合宿（2025-08-02）2コマ目「利益品候補の目安」: 電脳せどりは利益率10%程度（店舗は20%以上かつ400円以上、回転の良い商品は15%でも可）
+    // 仕入れ上限は欲しい利益率（初期値10%。リベ大 合宿 2025-08-02 2コマ目「電脳せどりは利益率10%程度」）で計算済み。
+    // ここでは利用者の本当の目標「利益率15%」（2026-12-13 利用者の決定）で仕入れられる値段も出す
     if (it.net != null && it.price) {
-      var limit10 = Math.round(it.net - it.price * 0.10);
-      it.lines.push(limit10 > 0
-        ? { text: '利益率10%（' + yen(Math.round(it.price * 0.10)) + '）を残すなら、仕入れ ' + yen(limit10) + ' 以下（リベ大の目安: ネット仕入れは利益率10%程度）' }
-        : { text: '販売価格の10%の利益を残せる仕入れ値がありません（手数料が高すぎます）', warn: true });
+      var limit15 = Math.round(it.net - it.price * 0.15);
+      it.lines.push(limit15 > 0
+        ? { text: '利益率15%（' + yen(Math.round(it.price * 0.15)) + '）を残すなら、仕入れ ' + yen(limit15) + ' 以下（あなたの本当の目標）' }
+        : { text: '販売価格の15%の利益を残せる仕入れ値がありません（手数料が高すぎます）', warn: true });
     }
     // ドライブ「初心者でも分かるAmazon出品規制解除の方法を1から完全解説」（せどり公式チャンネル）: 規制がかかりやすいメーカーの例
     if (!checks[it.asin] && RESTRICTED_BRAND.test(it.brand || '')) {
@@ -452,7 +459,8 @@
     var defPct = settingNum('defPct') || 0;
     var defFba = settingNum('defFba') || 0;
     var other = settingNum('otherCost') || 0;
-    var profit = settingNum('minProfit') || 0;
+    var minProfit = settingNum('minProfit') || 0;
+    var profitPct = settingNum('profitPct') || 0;
     var selfShip = settings.selfShipOn ? settingNum('selfShip') : null;
     var smallFee = settingNum('smallFee') || 0;
     return rawRows.map(function (r) {
@@ -515,6 +523,9 @@
       // 計算に使う販売価格を決め、手数料と仕入れ上限を出す
       it.setSell = function (sell) {
         it.price = sell;
+        // 欲しい利益 = 販売価格 × 欲しい利益率 と 最低額 の大きいほう
+        var profit = sell == null ? 0 : Math.max(minProfit, Math.round(sell * profitPct / 100));
+        it.wantProfit = profit;
         it.fees = sell == null ? null : Math.round(sell * pct / 100 + fba + smallFee);
         it.limit = it.fees == null ? null : Math.round(sell - it.fees - other - profit);
         // 手数料と経費を引いて手元に残る金額。ここから仕入れ値を引いたものが利益。
@@ -1248,7 +1259,7 @@
 
   // ---------- 画面の入力とつなぐ ----------
 
-  var FILTER_IDS = ['minSold', 'maxSellers', 'minPrice', 'maxPrice', 'minProfit', 'otherCost', 'defPct', 'defFba', 'keyword', 'selfShip', 'unlockQty', 'unlockBudget', 'smallFee'];
+  var FILTER_IDS = ['minSold', 'maxSellers', 'minPrice', 'maxPrice', 'profitPct', 'minProfit', 'otherCost', 'defPct', 'defFba', 'keyword', 'selfShip', 'unlockQty', 'unlockBudget', 'smallFee'];
   var API_IDS = ['rakutenAppId', 'rakutenKey', 'rakutenUrl', 'yahooAppId'];
 
   // 手法の切り替えボタンと、その手法の説明・条件の入力欄を作る

@@ -52,8 +52,10 @@
         <input type="number" id="f-minPrice" min="0" step="100"><small>円以上</small></label>
       <label>販売価格（上限）
         <input type="number" id="f-maxPrice" min="0" step="100"><small>円以下（空欄で制限なし）</small></label>
-      <label>1個あたり欲しい利益
-        <input type="number" id="f-minProfit" min="0" step="50"><small>円</small></label>
+      <label>欲しい利益率（販売価格に対して）
+        <input type="number" id="f-profitPct" min="0" max="100" step="1"><small>％（初期値10%。リベ大「ネット仕入れは利益率10%程度」）</small></label>
+      <label>1個あたり欲しい利益（最低額）
+        <input type="number" id="f-minProfit" min="0" step="50"><small>円（利益率の額より小さいときだけ使う。0で利益率だけ）</small></label>
       <label>その他の経費（1個あたり）
         <input type="number" id="f-otherCost" min="0" step="10"><small>円（倉庫への送料など）</small></label>
       <label>販売手数料の割合（不明なとき）
@@ -83,7 +85,7 @@
     <label class="check"><input type="checkbox" id="f-noWomen"> 化粧品など女性向けの商品を除く（相場が分かりにくいため。カテゴリーと商品名の言葉で見分けるので、完全ではありません）</label>
     <label class="check"><input type="checkbox" id="f-noLicense"> 売るのに許可・免許が要る商品を除く（コンタクトレンズ、医薬品、お酒、たばこ など。商品名とカテゴリーの言葉で見分けるので、完全ではありません。医薬部外品とノンアルコール飲料は除きません）</label>
     <label class="check basic-seller"><input type="checkbox" id="f-noAmazon"> Amazon本体がよく販売している商品を除く（カートを取ってもすぐAmazonに取られるため。リベ大「せどり相談室」より。外して見るときは、Amazon以外の出品者もカートを取れているか、いくらまで下げればカートが取れるかをKeepaで確かめる。リベ大 合宿2025年8月）</label>
-    <p class="note"><span id="price-basis"></span>「仕入れ上限」＝ 販売価格 − 販売手数料 − FBA手数料 − 小口出品の基本成約料 − その他の経費 − 欲しい利益。<strong>この金額以下で仕入れられれば、欲しい利益が残ります。</strong></p>
+    <p class="note"><span id="price-basis"></span>「仕入れ上限」＝ 販売価格 − 販売手数料 − FBA手数料 − 小口出品の基本成約料 − その他の経費 − 欲しい利益（販売価格 × 欲しい利益率。最低額を決めたときは大きいほう）。<strong>この金額以下で仕入れられれば、欲しい利益が残ります。</strong></p>
     </details>
   </section>
 
