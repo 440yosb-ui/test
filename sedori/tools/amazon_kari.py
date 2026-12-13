@@ -32,7 +32,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from keepa_fetch import call, DOMAIN_JP, AMAZON, NEW, COUNT_NEW  # noqa: E402
 
-SMALL_FEE, OTHER, PROFIT = 0, 50, 200  # app.js の初期値（smallFee・otherCost・minProfit）
+SMALL_FEE, OTHER, PROFIT_PCT, MIN_PROFIT = 0, 50, 10, 0  # app.js の初期値（smallFee・otherCost・profitPct・minProfit。2026-12-13 に欲しい利益を販売価格の10%に変えた）
 DEF_PCT, DEF_FBA = 10, 500  # 手数料が分からないときの初期値（app.js の defPct・defFba）
 # 売るのに許可・免許が要る商品（app.js の LICENSE_WORDS の主なもの）。医薬部外品は外さない
 LICENSE = re.compile(r'第[123１２３一二三]類医薬品|指定第2類医薬品|要指導医薬品|動物用医薬品|管理医療機器|コンタクトレンズ|'
@@ -95,7 +95,7 @@ def main():
         fees = p.get('fbaFees') or {}
         pct = p.get('referralFeePercentage') or p.get('referralFeePercent') or DEF_PCT
         fba = fees.get('pickAndPackFee') or DEF_FBA
-        limit = round(sell - (sell * pct / 100 + fba + SMALL_FEE) - OTHER - PROFIT)
+        limit = round(sell - (sell * pct / 100 + fba + SMALL_FEE) - OTHER - max(MIN_PROFIT, round(sell * PROFIT_PCT / 100)))
         oos = s.get('outOfStockPercentage90') or []
         rows.append({
             'asin': p.get('asin'), 'title': title, 'brand': p.get('brand') or p.get('manufacturer') or '',
