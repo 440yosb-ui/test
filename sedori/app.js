@@ -69,6 +69,10 @@
     noWomen: true,
     // 売るのに許可・免許が要る商品を除く（利用者の依頼 2026-11-29。コンタクトレンズ・医薬品・お酒など。法律上の一般的な決まりによる）
     noLicense: true,
+    // 有名メーカーではない商品（OEM の可能性が高い）を除く（利用者の決定 2026-12-14「有名メーカーではないものは除外。OEMの可能性が高い」）。
+    // 見分け方も利用者が選んだ: JAN（バーコードの番号）が無い商品を除く。毎朝の作業ではさらに Yahoo! に同じ JAN の商品が無いものも除く（pick_candidates.py）。
+    // ファイルに JAN の列が無いときは見分けられないので除かない。
+    noOem: true,
     noRisingSellers: true, showUnknownSold: false,
     // 自己配送（自分で発送）した場合の計算。送料の初期値はリベ大「自己配送 始め方 マニュアル」（じゅんK）の「ネコポスだと送料200円/個弱」より
     selfShipOn: false, selfShip: 200,
@@ -731,6 +735,7 @@
       if (kw && (it.title + ' ' + it.brand + ' ' + it.model).toLowerCase().indexOf(kw) === -1) return false;
       if (settings.noWomen && isWomenItem(it)) return false;
       if (settings.noLicense && isLicenseItem(it)) return false;
+      if (settings.noOem && mapping.jan >= 0 && !it.jan) return false;
       if (!EVAL[mode.key](it, p)) return false;
       // トレンドは「出品者が急に減る」のが特徴なので、増加中の除外だけを行い、どの手法でも同じ扱いにする
       if (settings.noRisingSellers && sellerTrend(it) === 'up') return false;
@@ -1335,7 +1340,7 @@
       input.value = settings[k];
       input.addEventListener('input', function () { settings[k] = input.value; saveSettings(); render(); });
     });
-    ['noAmazon', 'noRisingSellers', 'showUnknownSold', 'selfShipOn', 'noWomen', 'noLicense'].forEach(function (k) {
+    ['noAmazon', 'noRisingSellers', 'showUnknownSold', 'selfShipOn', 'noWomen', 'noLicense', 'noOem'].forEach(function (k) {
       var box = $('f-' + k);
       box.checked = !!settings[k];
       box.addEventListener('change', function () { settings[k] = box.checked; saveSettings(); render(); });

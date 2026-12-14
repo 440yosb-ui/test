@@ -2,9 +2,11 @@
 """毎朝のリサーチ結果から「仕入れ候補」タブに書く商品を選び、並べる（毎朝の定期作業用）。
 
 使い方（リポジトリの一番上で）:
-    python3 sedori/tools/pick_candidates.py <research.js の結果JSON> <keepa_fetch.py のCSV> [--skip <JSON>] [--max 15]
+    python3 sedori/tools/pick_candidates.py <research.js の結果JSON> <keepa_fetch.py のCSV> [--skip <JSON>] [--max 15] [--extra <出力JSON>]
 --skip の JSON は {"asins": [...], "brands": [...]}（【見送り】【保留】の商品・ブランドなど、出さないもの）。
 結果を JSON で出す（並べた順。各商品に Yahoo! の照合結果 yahoo を付ける）。
+--extra を付けると、有名メーカーではない商品を除いたあとの「規制解除の候補ブランド」（unlock）と
+「リピート向きの集計」（repeatByCategory / repeatByBrand）、除いた商品の一覧（excluded）をそのファイルに書く。
 
 決まり（利用者の決定 2026-12-02「リピート商品でなくてもいい。とりあえず今は販売の実績を作りたい」）:
 - 手法ごとの優先（リピート向きを先に）はやめ、刈り取り以外の全手法の候補を同じ土俵で並べる。
@@ -17,6 +19,9 @@
   4. 出品規制がかかりやすいメーカーでない商品
   5. 月の販売数が多い順
 - 利益の基準（仕入れ上限）は変えない。ポイントは利益に数えない。
+- 有名メーカーではない商品（OEM の可能性が高い）を除く（利用者の決定 2026-12-14。見分け方も利用者が選んだ）:
+  JAN が無い商品と、Yahoo! に同じ JAN の新品（在庫あり）が無い商品を除く。有名メーカーの商品はいろいろなお店で売られている、という考え方。
+  Yahoo! の照合がエラーのときは見分けられないので除かない。規制解除の候補ブランドとリピート向きの集計にも同じ決まりを使う（--extra）。
 """
 import csv
 import json
@@ -29,6 +34,7 @@ from yahoo_check import check  # noqa: E402
 
 ORDER = ['通常', '値上がり', 'リピート向き', 'セラー', 'クーポン', 'トレンド', '即刈り']
 RESTRICTED = '出品規制がかかりやすいメーカー'
+NOT_FAMOUS = ('JANなし', '見つからず')  # 有名メーカーではない（OEM の可能性が高い）とみなす Yahoo! の結果
 
 
 def main():
@@ -56,10 +62,25 @@ def main():
                 continue
             items.append(dict(it, mode=mode, jan=jan.get(a, '')))
 
-    for i, it in enumerate(items):
-        it['yahoo'] = check({'asin': it['asin'], 'jan': it['jan'], 'limit': it.get('limit')})
-        if it['jan'] and i < len(items) - 1:
-            time.sleep(1.1)  # Yahoo! の決まり: 1秒に1回まで
+    cache = {}
+
+    def yahoo(asin, limit):
+        if asin not in cache:
+            j = jan.get(asin, '')
+            cache[asin] = check({'asin': asin, 'jan': j, 'limit': limit})
+            if j:
+                time.sleep(1.1)  # Yahoo! の決まり: 1秒に1回まで
+        return cache[asin]
+
+    excluded = []
+    kept = []
+    for it in items:
+        it['yahoo'] = yahoo(it['asin'], it.get('limit'))
+        if it['yahoo'].get('result') in NOT_FAMOUS:
+            excluded.append({'asin': it['asin'], 'brand': it.get('brand'), 'title': it.get('title'), 'reason': it['yahoo']['result']})
+        else:
+            kept.append(it)
+    items = kept
 
     def key(it):
         r = it['yahoo'].get('result')
@@ -71,6 +92,22 @@ def main():
     items.sort(key=key)
     print(json.dumps(items[:max_n], ensure_ascii=False, indent=1))
 
+    if '--extra' in args:
+        def famous(asin, limit=None):
+            return yahoo(asin, limit).get('result') not in NOT_FAMOUS
+        unlock = [u for u in (res.get('unlock') or [])[:15] if u.get('pickAsin') and famous(u['pickAsin'])]
+        rep = [it for it in (res.get('modes', {}).get('リピート向き') or {}).get('items') or [] if famous(it.get('asin'), it.get('limit'))]
+
+        def tally(k):
+            g = {}
+            for it in rep:
+                e = g.setdefault(it.get(k) or '（不明）', {'series': set(), 'sold': 0})
+                e['series'].add(it.get('parent') or it.get('asin'))
+                e['sold'] += it.get('sold') or 0
+            out = [{'name': n, 'items': len(e['series']), 'sold': e['sold']} for n, e in g.items()]
+            return sorted(out, key=lambda x: (-x['items'], -x['sold']))[:15]
+        extra = {'unlock': unlock, 'repeatByCategory': tally('category'), 'repeatByBrand': tally('brand'), 'excluded': excluded}
+        json.dump(extra, open(args[args.index('--extra') + 1], 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
 if __name__ == '__main__':
     main()
