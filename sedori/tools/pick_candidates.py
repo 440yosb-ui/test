@@ -5,7 +5,7 @@
     python3 sedori/tools/pick_candidates.py <research.js の結果JSON> <keepa_fetch.py のCSV> [--skip <JSON>] [--max 15] [--extra <出力JSON>]
 --skip の JSON は {"asins": [...], "brands": [...]}（【見送り】【保留】の商品・ブランドなど、出さないもの）。
 結果を JSON で出す（並べた順。各商品に Yahoo! の照合結果 yahoo を付ける）。
---extra を付けると、有名メーカーではない商品を除いたあとの「規制解除の候補ブランド」（unlock）と
+--extra を付けると、その日の候補（返した上位）のメーカーごとの数（brandCounts）と、有名メーカーではない商品を除いたあとの「規制解除の候補ブランド」（unlock）と
 「リピート向きの集計」（repeatByCategory / repeatByBrand）、除いた商品の一覧（excluded）をそのファイルに書く。
 
 決まり（利用者の決定 2026-12-02「リピート商品でなくてもいい。とりあえず今は販売の実績を作りたい」）:
@@ -106,7 +106,15 @@ def main():
                 e['sold'] += it.get('sold') or 0
             out = [{'name': n, 'items': len(e['series']), 'sold': e['sold']} for n, e in g.items()]
             return sorted(out, key=lambda x: (-x['items'], -x['sold']))[:15]
-        extra = {'unlock': unlock, 'repeatByCategory': tally('category'), 'repeatByBrand': tally('brand'), 'excluded': excluded}
+        # 候補に出た回数をメーカーごとに数える（2026-12-17「リサーチの3本柱」③ 主力メーカー選びの材料。毎週月曜に報告）
+        counts = {}
+        for it in items[:max_n]:
+            b = it.get('brand') or '（不明）'
+            c = counts.setdefault(b, {'name': b, 'items': 0, 'food': 0})
+            c['items'] += 1
+            c['food'] += 1 if '食品' in (it.get('category') or '') else 0
+        brand_counts = sorted(counts.values(), key=lambda x: -x['items'])
+        extra = {'brandCounts': brand_counts, 'unlock': unlock, 'repeatByCategory': tally('category'), 'repeatByBrand': tally('brand'), 'excluded': excluded}
         json.dump(extra, open(args[args.index('--extra') + 1], 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
 if __name__ == '__main__':

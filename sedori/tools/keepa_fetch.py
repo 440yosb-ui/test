@@ -2,7 +2,7 @@
 """Keepa API から商品を取ってきて、リサーチツールが読める CSV に書き出す（毎朝の定期作業用）。
 
 使い方（リポジトリの一番上で）:
-    python3 sedori/tools/keepa_fetch.py <書き出すCSVのパス> [--page N] [--max N]
+    python3 sedori/tools/keepa_fetch.py <書き出すCSVのパス> [--page N] [--max N] [--category food|all|auto]
 そのあと `node sedori/tools/research.js <CSV>` で、画面と同じ計算で全手法の結果を出す。
 
 - API キーは環境変数 KEEPA_API_KEY から読む（リポジトリ・画面・ログには書かない）。
@@ -11,6 +11,10 @@
   手法ごとの絞り込みは research.js（画面と同じ計算）で行う。
 - トークン: Product Finder 1回で約11、商品1件で1（stats=90、history=0）。利用者のプランは
   ためておける上限60・1分に1回復（2026-11-28 確認）なので、1回の作業で残りトークンの範囲だけ調べる。
+- 調べるカテゴリー（2026-12-17 戦略担当と利用者の決定「リサーチの3本柱」①、2026-12-20 利用者の了承）:
+  出品許可のある「食品・飲料・お酒」（ルートカテゴリー 57239051。2026-12-20 Keepa で名前を確認）を中心にする。
+  --category auto（初期値）は、日本時間の月〜土曜は食品だけ、日曜は全カテゴリー（主力メーカーの解除の材料を
+  集めるため）。配分は実務担当が決めた目安（資料の数字ではない）。--category food / all で決め打ちもできる。
 - 毎日同じ商品ばかりにならないよう、販売数の多い順の結果を日付で1ページずつ（50件）ずらして見る。
 - 列名は Keepa の英語の書き出しの列名に合わせ、app.js の FIELDS で自動判定されるようにしている。
   Buy Box の価格・Amazon の販売割合は追加のトークンが要るので取らない（ツールは「新品: 現在」で補い、
@@ -37,7 +41,8 @@ SELECTION = {
     'sort': [['monthlySold', 'desc']],
     'perPage': 50,
 }
-PAGES_TO_ROTATE = 100  # 販売数の多い上位 5,000 件を100日で一巡する
+PAGES_TO_ROTATE = 100  # 販売数の多い上位 5,000 件を100日で一巡する（食品は条件に合うのが約6,500件。2026-12-20）
+FOOD_CATEGORY = 57239051  # 食品・飲料・お酒
 FINDER_COST = 11
 
 # Keepa の csv の種類（stats.current などの並び）
@@ -119,6 +124,10 @@ def main():
         page = int(args[args.index('--page') + 1])
     if '--max' in args:
         max_products = int(args[args.index('--max') + 1])
+    category = args[args.index('--category') + 1] if '--category' in args else 'auto'
+    jst_now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9)))
+    if category == 'auto':
+        category = 'all' if jst_now.weekday() == 6 else 'food'
     if page is None:
         # 日本時間の日付で決める（定期作業は日本時間の朝4時台で、UTC だと前日の日付になり同じページを2日続けて見てしまうため）
         jst_today = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).date()
@@ -130,6 +139,8 @@ def main():
         sys.exit('Keepa のトークンが足りません（残り %d）。1分に1ずつ回復します' % left)
 
     sel = dict(SELECTION, page=page)
+    if category == 'food':
+        sel['rootCategory'] = [FOOD_CATEGORY]
     found = call('query', {'domain': DOMAIN_JP, 'selection': json.dumps(sel)})
     asins = found.get('asinList') or []
     take = min(len(asins), found.get('tokensLeft', budget), max_products or 10 ** 6)
@@ -149,7 +160,7 @@ def main():
         w.writerow(HEADERS)
         for p in products:
             w.writerow(row(p))
-    info = {'page': page, 'totalResults': found.get('totalResults'), 'products': len(products),
+    info = {'category': category, 'page': page, 'totalResults': found.get('totalResults'), 'products': len(products),
             'tokensLeft': call('token', {}).get('tokensLeft')}
     print(json.dumps(info, ensure_ascii=False))
 
