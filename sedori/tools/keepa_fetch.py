@@ -2,7 +2,7 @@
 """Keepa API から商品を取ってきて、リサーチツールが読める CSV に書き出す（毎朝の定期作業用）。
 
 使い方（リポジトリの一番上で）:
-    python3 sedori/tools/keepa_fetch.py <書き出すCSVのパス> [--page N] [--max N] [--category food|all|auto]
+    python3 sedori/tools/keepa_fetch.py <書き出すCSVのパス> [--page N] [--max N] [--category food|all|auto] [--rise]
 そのあと `node sedori/tools/research.js <CSV>` で、画面と同じ計算で全手法の結果を出す。
 
 - API キーは環境変数 KEEPA_API_KEY から読む（リポジトリ・画面・ログには書かない）。
@@ -15,6 +15,9 @@
   出品許可のある「食品・飲料・お酒」（ルートカテゴリー 57239051。2026-12-20 Keepa で名前を確認）を中心にする。
   --category auto（初期値）は、日本時間の月〜土曜は食品だけ、日曜は全カテゴリー（主力メーカーの解除の材料を
   集めるため）。配分は実務担当が決めた目安（資料の数字ではない）。--category food / all で決め打ちもできる。
+- --rise は「値上がり商品の仕入れ先探し」用（2026-12-24 利用者の了承。毎朝3件の試し）。条件は app.js の手法「値上がり」と同じ
+  （Amazon 在庫切れ・新品3,000円以上・30日で20%以上の値上がり・新品アイテム数30日平均2以上・先月の購入50以上）で、
+  全カテゴリーから15件ずつ、日付でずらして取る。
 - 毎日同じ商品ばかりにならないよう、販売数の多い順の結果を日付で1ページずつ（50件）ずらして見る。
 - 列名は Keepa の英語の書き出しの列名に合わせ、app.js の FIELDS で自動判定されるようにしている。
   Buy Box の価格・Amazon の販売割合は追加のトークンが要るので取らない（ツールは「新品: 現在」で補い、
@@ -43,6 +46,10 @@ SELECTION = {
     'sort': [['monthlySold', 'desc'], ['current_SALES', 'asc']],
     'perPage': 50,
 }
+# 値上がり（app.js の MODES「rise」の Keepa の条件）。Keepa の下落％は値上がりがマイナス。Amazon の -1 は在庫切れ
+RISE_SELECTION = dict(SELECTION, current_AMAZON_gte=-1, current_AMAZON_lte=-1,
+                      deltaPercent30_NEW_gte=-1000, deltaPercent30_NEW_lte=-20, singleVariation=True)
+RISE_TAKE = 15  # 朝の食品のリサーチにもトークンを残すための目安
 PAGES_TO_ROTATE = 100  # 販売数の多い上位 5,000 件を100日で一巡する（食品は条件に合うのが約6,500件。2026-12-20）
 FOOD_CATEGORY = 57239051  # 食品・飲料・お酒
 FINDER_COST = 11
@@ -115,6 +122,14 @@ def row(p):
     ]
 
 
+def find_rise(day):
+    """値上がり商品の一覧から、日付で15件ずつずらした部分を返す（最後まで見たら最初に戻る）。"""
+    found = call('query', {'domain': DOMAIN_JP, 'selection': json.dumps(dict(RISE_SELECTION, page=0, perPage=100))})
+    asins = found.get('asinList') or []
+    start = (day * RISE_TAKE) % max(len(asins), 1)
+    return found, asins[start:] + asins[:start], start
+
+
 def main():
     args = sys.argv[1:]
     if not args:
@@ -140,11 +155,16 @@ def main():
     if budget < 5:
         sys.exit('Keepa のトークンが足りません（残り %d）。1分に1ずつ回復します' % left)
 
-    sel = dict(SELECTION, page=page)
-    if category == 'food':
-        sel['rootCategory'] = [FOOD_CATEGORY]
-    found = call('query', {'domain': DOMAIN_JP, 'selection': json.dumps(sel)})
-    asins = found.get('asinList') or []
+    if '--rise' in args:
+        category = 'rise'
+        found, asins, page = find_rise(jst_now.date().toordinal())
+        max_products = max_products or RISE_TAKE
+    else:
+        sel = dict(SELECTION, page=page)
+        if category == 'food':
+            sel['rootCategory'] = [FOOD_CATEGORY]
+        found = call('query', {'domain': DOMAIN_JP, 'selection': json.dumps(sel)})
+        asins = found.get('asinList') or []
     take = min(len(asins), found.get('tokensLeft', budget), max_products or 10 ** 6)
     asins = asins[:take]
 
