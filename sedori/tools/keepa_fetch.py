@@ -38,7 +38,9 @@ SELECTION = {
     'monthlySold_gte': 50,
     'current_NEW_gte': 3000,
     'avg30_COUNT_NEW_gte': 2,
-    'sort': [['monthlySold', 'desc']],
+    # 販売数は 100・200 のような区切りの数字で、同じ数の商品が何ページも並ぶ。販売数だけで並べると順番が毎回変わり、
+    # 隣のページと半分以上が重なった（2026-12-21〜24 は49件中27〜31件が前日と同じ）。売れ筋ランキングを2番目の並び順にする。
+    'sort': [['monthlySold', 'desc'], ['current_SALES', 'asc']],
     'perPage': 50,
 }
 PAGES_TO_ROTATE = 100  # 販売数の多い上位 5,000 件を100日で一巡する（食品は条件に合うのが約6,500件。2026-12-20）
