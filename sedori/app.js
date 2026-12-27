@@ -720,6 +720,10 @@
     var text = (it.title || '') + ' ' + (it.category || '') + ' ' + (it.catPath || '');
     return LICENSE_WORDS.test(text) && !LICENSE_OK_WORDS.test(it.title || '');
   }
+  // 新品だけを見る（2026-12-27 利用者の依頼「新品のみにしてください」）。中古・整備済み品などと書かれた商品やお店を外す。
+  // tools/yahoo_check.py の USED_WORDS と同じ言葉にそろえる
+  var USED_WORDS = /中古(?!車)|リユース|ユーズド|(^|[^a-z])used([^a-z]|$)|整備済|再生品|リファービッシュ|refurbished|展示品|(^|[^未])開封(済|品)|未使用品|新古品|ジャンク品/i;
+  function isUsedText(text) { return USED_WORDS.test(text || ''); }
   function applyFilters(items, modeOverride) {
     var mode = modeOverride || currentMode();
     var p = modeParams(mode);
@@ -733,6 +737,7 @@
       if (cf === 'passed' && !(chk && isPass(chk.status))) return false;
       if (cf === 'goodBrand' && !isGoodBrand(stats[brandKey(it.brand)])) return false;
       if (kw && (it.title + ' ' + it.brand + ' ' + it.model).toLowerCase().indexOf(kw) === -1) return false;
+      if (isUsedText(it.title)) return false;
       if (settings.noWomen && isWomenItem(it)) return false;
       if (settings.noLicense && isLicenseItem(it)) return false;
       if (settings.noOem && mapping.jan >= 0 && !it.jan) return false;
@@ -1180,13 +1185,14 @@
   }
 
   function fetchRakuten(query) {
-    var url = settings.rakutenUrl + '?format=json&formatVersion=2&hits=5&availability=1&sort=' + encodeURIComponent('+itemPrice') +
+    var url = settings.rakutenUrl + '?format=json&formatVersion=2&hits=20&availability=1&sort=' + encodeURIComponent('+itemPrice') +
       '&applicationId=' + encodeURIComponent(settings.rakutenAppId) +
       '&accessKey=' + encodeURIComponent(settings.rakutenKey) +
       '&keyword=' + encodeURIComponent(query);
     return getJson(url).then(function (data) {
-      var first = (data.Items || [])[0];
-      if (first && first.Item) first = first.Item;
+      // 楽天には「新品だけ」の指定が無いので、商品名とお店の名前で中古を外す
+      var first = (data.Items || []).map(function (x) { return x && x.Item ? x.Item : x; })
+        .filter(function (x) { return x && !isUsedText(x.itemName) && !isUsedText(x.shopName); })[0];
       if (!first) return { shop: '楽天', price: null };
       return { shop: '楽天', price: Number(first.itemPrice), url: first.itemUrl, seller: first.shopName,
         note: first.postageFlag === 0 ? '送料込み' : '送料別' };
@@ -1194,11 +1200,14 @@
   }
 
   function fetchYahoo(it) {
-    var url = 'https://shopping.yahooapis.jp/ShoppingWebService/V3/itemSearch?results=5&condition=new&in_stock=true&sort=' +
+    var url = 'https://shopping.yahooapis.jp/ShoppingWebService/V3/itemSearch?results=20&condition=new&in_stock=true&sort=' +
       encodeURIComponent('+price') + '&appid=' + encodeURIComponent(settings.yahooAppId) +
       (it.jan ? '&jan_code=' + encodeURIComponent(it.jan) : '&query=' + encodeURIComponent(shopQuery(it)));
     return getJson(url).then(function (data) {
-      var first = (data.hits || [])[0];
+      // 「新品」で探しても中古やリユースのお店の出品が混ざることがあるので、名前でも外す
+      var first = (data.hits || []).filter(function (h) {
+        return (h.condition || 'new') === 'new' && !isUsedText(h.name) && !isUsedText(h.seller && h.seller.name);
+      })[0];
       if (!first) return { shop: 'Yahoo!', price: null };
       return { shop: 'Yahoo!', price: Number(first.price), url: first.url, seller: first.seller && first.seller.name,
         note: first.shipping && first.shipping.name };

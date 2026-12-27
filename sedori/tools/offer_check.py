@@ -101,6 +101,8 @@ def cart_check(item, p):
     bb = s.get('buyBoxPrice')
     if bb is None or bb <= 0:
         return {'note': 'いまカートを取っている出品者がいない（カートの値段が分からない）'}
+    if s.get('buyBoxIsUsed'):  # 新品だけを見る（2026-12-27 利用者の依頼）
+        return {'note': 'いまのカートは中古品（新品のカートの値段が分からない）'}
     out = {'price': bb, 'fba': bool(s.get('buyBoxIsFBA')), 'amazon': bool(s.get('buyBoxIsAmazon'))}
     price, limit, yahoo = item.get('price'), item.get('limit'), item.get('yahoo')
     if price and limit is not None and bb < price:
