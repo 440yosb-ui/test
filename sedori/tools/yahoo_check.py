@@ -7,6 +7,7 @@
 
 決まり（利用者と決めたこと 2026-11-28）:
 - JAN（バーコードの番号）が一致する新品だけを見る（中古は除く。2026-11-28 の試しで中古が最安値に出たため）。見つからなければ「見つからず」。
+  Yahoo! で「新品」とされていても、商品名かお店の名前に中古・リユース・整備済みなどとある出品は外す（2026-12-27 利用者の依頼「新品のみ」）。
 - 値段は税込。送料無料と分かるものだけ、そのまま仕入れ上限と比べる。送料がかかる・分からないものは「送料を確かめる」とする。
 - ポイントは利益に一切数えない。もらえるポイントは参考として別に出すだけ。
 - アプリIDは環境変数 YAHOO_APP_ID から読む（リポジトリ・画面・ログには書かない）。Yahoo! の決まりに合わせ、1秒に1回まで。
@@ -14,6 +15,7 @@
 """
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -23,11 +25,20 @@ import urllib.request
 URL = 'https://shopping.yahooapis.jp/ShoppingWebService/V3/itemSearch'
 
 
+# 中古とみなす言葉。app.js の USED_WORDS と同じ言葉にそろえる
+USED_WORDS = re.compile(r'中古(?!車)|リユース|ユーズド|(^|[^a-z])used([^a-z]|$)|整備済|再生品|リファービッシュ|refurbished|展示品|(^|[^未])開封(済|品)|未使用品|新古品|ジャンク品', re.I)
+
+
+def is_used(hit):
+    return hit.get('condition', 'new') != 'new' or any(
+        USED_WORDS.search(t or '') for t in (hit.get('name'), (hit.get('seller') or {}).get('name')))
+
+
 def search(jan):
     app = os.environ.get('YAHOO_APP_ID')
     if not app:
         sys.exit('環境変数 YAHOO_APP_ID がありません')
-    q = urllib.parse.urlencode({'appid': app, 'jan_code': jan, 'condition': 'new', 'in_stock': 'true', 'sort': '+price', 'results': 10})
+    q = urllib.parse.urlencode({'appid': app, 'jan_code': jan, 'condition': 'new', 'in_stock': 'true', 'sort': '+price', 'results': 30})
     try:
         body = urllib.request.urlopen(URL + '?' + q, timeout=60).read()
     except urllib.error.HTTPError as e:
@@ -48,7 +59,7 @@ def check(item):
     data = search(jan)
     if data.get('error'):
         return dict(item, result='エラー: ' + data['error'])
-    hits = [h for h in (data.get('hits') or []) if str(h.get('janCode') or '') == jan and h.get('condition', 'new') == 'new']
+    hits = [h for h in (data.get('hits') or []) if str(h.get('janCode') or '') == jan and not is_used(h)]
     if not hits:
         return dict(item, result='見つからず')
     best = hits[0]
