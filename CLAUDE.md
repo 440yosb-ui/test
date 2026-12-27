@@ -84,6 +84,7 @@ localStorage キー: `claude-code-quiz-progress-v1`
 - **毎朝の定期作業には、手順の文面に加えて「問屋の候補」の判定も入れる**（2026-12-23 利用者の了承）。Keepa の朝の取得より先に行う。やり方は `sedori/README.md` の「問屋の候補」。
 - **朝の作業では、夜中に取った Keepa の CSV を使う**（2026-12-24 利用者の依頼。`<scratchpad>/night/YYYYMMDD/` の `food.csv` と `rise.csv`）。あれば朝の `keepa_fetch.py` は実行しない。やり方は `sedori/README.md` の「夜中の Keepa リサーチ」。
 - **毎朝、値上がり商品3件の仕入れ先を検索で探す**（2026-12-24 利用者の了承。12/31 まで試す）。問屋の候補のあとに行う。やり方は `sedori/README.md` の「値上がり商品の仕入れ先探し」。検索結果だけを使い、お店のページは開かない。
+- **値上がり商品は、色違いの値段も確かめる**（2026-12-27 利用者の依頼）。検索の前に `sedori/tools/variation_check.py` を使う。やり方は `sedori/README.md` の「色違いの値段の確認」。
 - **毎朝のメール確認では、Amazon の「発送しました」（売れた知らせ）と「おすすめ出品」のメールも見る**（2026-12-27 利用者の了承）。やり方は `sedori/README.md` の「売れた知らせとおすすめ出品のメール」。
 - **調査は新品だけ**（2026-12-27 利用者の依頼）。中古・整備済み品・フリマやオークションの値段は、候補にも仕入れ先にも入れない。やり方は `sedori/README.md` の「新品だけを見る」。
 - **ブランチとマージ**: 作業用ブランチは `claude/focused-hamilton-vmvpmn`、正式な場所（既定ブランチ）は `claude/understand-project-purpose-UDFWc`。確認（`node --check sedori/app.js sedori/kanri.js`、画面を変えたら Playwright で動作確認）が通ったら、プルリクエストを作って merge 方式でマージする（利用者の依頼 2026-11-22）。確認に失敗したらマージせず報告する。
