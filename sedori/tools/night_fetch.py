@@ -94,6 +94,18 @@ def main():
             if job['kind'] == 'food':
                 sel['rootCategory'] = [FOOD_CATEGORY]
             job['asins'] = (safe_call('query', {'domain': DOMAIN_JP, 'selection': json.dumps(sel)}).get('asinList') or [])[:job['take']]
+            # 条件に合う商品が減って、そのページに商品がないとき（2026-12-29 に値上がりの20ページ目で起きた）は、半分のページで取り直す
+            while not job['asins'] and job['page'] > 0:
+                if not wait_tokens(FINDER_COST, end):
+                    stopped = True
+                    break
+                job['page'] //= 2
+                sel['page'] = job['page']
+                job['asins'] = (safe_call('query', {'domain': DOMAIN_JP, 'selection': json.dumps(sel)}).get('asinList') or [])[:job['take']]
+            if stopped:
+                job['asins'] = None  # 続きを動かしたときに、もう一度探す
+                save()
+                break
             with open(out, 'w', newline='', encoding='utf-8') as f:
                 csv.writer(f).writerow(HEADERS)
             save()
